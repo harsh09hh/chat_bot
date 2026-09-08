@@ -1,67 +1,77 @@
-import { LogIn, Plus } from "lucide-react";
+import { LogIn, Search } from "lucide-react";
 import { useState } from "react";
 
-const Sidebarbox = () => {
-  const [search, setSearch] = useState("");
+type Props = {
+  onNewChat: () => void;
+};
 
-  // Example conversation lists
-  const last7Days = ["Meaning of Life "];
-  const last30Days = [
-    "React Chatbot Message Func...",
-    "Sci-fi novel outline in post-ap..."
-  ];
+// Placeholder thread list until conversations are persisted.
+const THREAD_GROUPS = [
+  { label: "Last 7 Days", items: ["Meaning of Life"] },
+  { label: "Last 30 Days", items: ["React Chatbot Message Func...", "Sci-fi novel outline in post-ap..."] },
+];
+
+const Sidebarbox = ({ onNewChat }: Props) => {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const groups = THREAD_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => item.toLowerCase().includes(query)),
+  })).filter((g) => g.items.length > 0);
 
   return (
-    <div className="h-full w-full bg-gradient-to-b from-[#1a1120] via-[#140e19] to-[#0c0810] text-white flex flex-col">
-    
-      <div className="p-4 flex-1 overflow-y-auto">
-     
-        <h1 className="text-lg font-semibold text-white mb-4">T3.chat</h1>
-
-        <button className="w-full flex items-center justify-center gap-2 py-2 px-4 mb-4 bg-gradient-to-r from-[#7b255d] to-[#5a1b43] hover:from-[#922d6f] hover:to-[#6e2454] rounded-md text-white text-sm font-medium">
-          <Plus size={14} /> New Chat
-        </button>
-
-        <div className="mb-6">
-          <input
-            type="text"
-            placeholder="Search your threads..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full py-1.5 px-3 rounded-md bg-[#19141d] text-sm text-white placeholder-gray-400 focus:outline-none"
-          />
-        </div>
-
-        <div className="mb-4">
-          <div className="text-xs text-pink-400 mb-1">Last 7 Days</div>
-          {last7Days.map((item, idx) => (
-            <div
-              key={idx}
-              className="text-sm text-white truncate hover:bg-[#2a1d25] p-2 rounded cursor-pointer"
-            >
-              {item}
-            </div>
-          ))}
-        </div>
-
-        <div>
-          <div className="text-xs text-pink-400 mb-1">Last 30 Days</div>
-          {last30Days.map((item, idx) => (
-            <div
-              key={idx}
-              className="text-sm text-white truncate hover:bg-[#2a1d25] p-2 rounded cursor-pointer"
-            >
-              {item}
-            </div>
-          ))}
-        </div>
+    <div className="flex h-full flex-col bg-gradient-to-b from-gradient-noise-top to-background p-2 text-sidebar-foreground">
+      <div className="flex h-8 items-center justify-center">
+        <span className="text-lg font-bold tracking-tight text-wordmark select-none">T3.chat</span>
       </div>
 
-      <div className="p-4 border-t border-[#2c2a33]">
-        <div className="flex items-center gap-2 text-sm text-white hover:bg-[#2f2c39] p-2 rounded cursor-pointer">
-          <LogIn size={14} /> Login
-        </div>
+      <button
+        type="button"
+        onClick={onNewChat}
+        className="border-reflect mt-2 flex h-9 w-full items-center justify-center rounded-lg bg-primary/20 text-sm font-semibold text-pink-200 transition-colors hover:bg-primary/30"
+      >
+        New Chat
+      </button>
+
+      <div className="mt-3 flex items-center gap-2 border-b border-chat-border px-3">
+        <Search className="size-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+        <input
+          type="text"
+          placeholder="Search your threads..."
+          aria-label="Search your threads"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground/50"
+        />
       </div>
+
+      <div className="mt-2 flex-1 overflow-y-auto">
+        {groups.map((g) => (
+          <div key={g.label} className="mb-3">
+            <div className="px-2 py-1 text-xs font-semibold text-pink-300/80">{g.label}</div>
+            {g.items.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="w-full truncate rounded-lg px-2 py-2 text-left text-sm text-sidebar-foreground/90 transition-colors hover:bg-sidebar-accent"
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        ))}
+        {groups.length === 0 && (
+          <p className="px-2 py-4 text-center text-xs text-muted-foreground/60">No threads found</p>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className="flex w-full items-center gap-4 rounded-lg p-4 text-muted-foreground transition-colors hover:bg-sidebar-accent"
+      >
+        <LogIn className="size-4" aria-hidden="true" />
+        <span className="text-sm">Login</span>
+      </button>
     </div>
   );
 };

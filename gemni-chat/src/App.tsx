@@ -1,73 +1,91 @@
-import './App.css'
-import Sidebarbox from './components/Sidebarbox'
-import ChatBox from './components/ChatBox'
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { PanelLeft, Settings2, Sun } from "lucide-react";
+import Sidebarbox from "./components/Sidebarbox";
+import ChatBox from "./components/ChatBox";
+import { cn } from "./lib/utils";
+
+const DESKTOP_QUERY = "(min-width: 768px)";
 
 function App() {
-  const [openSidebar, setOpenSidebar] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
+  // Remounting ChatBox is the simplest way to start a fresh conversation.
+  const [chatKey, setChatKey] = useState(0);
+
+  // Follow the breakpoint: open by default on desktop, closed on phones.
+  // Only crossing the breakpoint changes it, so a manual toggle survives resizes.
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    let wasDesktop = mq.matches;
+    const sync = () => {
+      if (mq.matches === wasDesktop) return;
+      wasDesktop = mq.matches;
+      setSidebarOpen(mq.matches);
+    };
+    mq.addEventListener("change", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  const newChat = () => {
+    setChatKey((k) => k + 1);
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  };
 
   return (
-    <div className='flex h-screen bg-[#1e1b25] text-white relative'>
-
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:block w-[260px] bg-[#211c26]">
-        <Sidebarbox />
-      </aside>
-
-      {/* Mobile Overlay */}
-      {/* Backdrop */}
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+      {/* Mobile backdrop */}
       <div
-        className={`fixed inset-0 bg-black/60 z-40 transition-opacity duration-300 md:hidden 
-          ${openSidebar ? "opacity-100 visible" : "opacity-0 invisible"}`}
-        onClick={() => setOpenSidebar(false)}
+        className={cn(
+          "fixed inset-0 z-30 bg-black/60 transition-opacity md:hidden",
+          sidebarOpen ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+        onClick={() => setSidebarOpen(false)}
       />
 
-      {/* Slide Panel */}
       <aside
-        className={`fixed left-0 top-0 h-full w-[260px] bg-[#211c26] z-50 shadow-lg 
-        transition-transform duration-300 md:hidden
-        ${openSidebar ? "translate-x-0" : "-translate-x-full"}`}
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 w-64 shrink-0 transition-transform duration-200 md:static md:translate-x-0 xl:w-72",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full md:hidden",
+        )}
       >
-
-        {/* Header */}
-        <div className="flex justify-between items-center p-3 border-b border-[#2c2a33]">
-          <h2 className="text-lg font-semibold">Menu</h2>
-
-          <button
-            onClick={() => setOpenSidebar(false)}
-            className="w-9 h-9 flex items-center justify-center rounded bg-[#2f2c39] hover:bg-[#3a3041]"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Sidebar Content */}
-        <div className="h-[calc(100%-56px)] overflow-y-auto">
-          <Sidebarbox />
-        </div>
-
+        <Sidebarbox onNewChat={newChat} />
       </aside>
 
-      {/* Main Area */}
-      <main className="flex-1 flex flex-col min-w-0">
-
-        {/* Mobile Top Bar */}
-        <div className="md:hidden flex items-center gap-3 p-3 border-b border-[#2c2a33]">
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <div className="absolute top-2 left-2 z-20 flex items-center gap-0.5 rounded-md bg-gradient-noise-top/80 p-1 backdrop-blur-sm">
           <button
-            onClick={() => setOpenSidebar(true)}
-            className="w-9 h-9 flex items-center justify-center rounded bg-[#2f2c39] hover:bg-[#3a3041]"
+            type="button"
+            aria-label="Toggle sidebar"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
           >
-            <div className="space-y-1">
-              <span className="block w-5 h-[2px] bg-white" />
-              <span className="block w-5 h-[2px] bg-white" />
-              <span className="block w-5 h-[2px] bg-white" />
-            </div>
+            <PanelLeft className="size-4" aria-hidden="true" />
           </button>
-
-          <h1 className="text-lg font-semibold">Chat</h1>
         </div>
 
-        <ChatBox />
+        <div className="absolute top-2 right-2 z-20 flex items-center gap-0.5 rounded-md bg-gradient-noise-top/80 p-1 backdrop-blur-sm">
+          <button
+            type="button"
+            aria-label="Settings"
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+          >
+            <Settings2 className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Toggle theme"
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+          >
+            <Sun className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-3.5 flex min-h-0 flex-1 overflow-hidden border-t border-chat-border bg-chat-background md:rounded-tl-xl md:border-l">
+          <ChatBox key={chatKey} />
+        </div>
       </main>
     </div>
   );
