@@ -49,7 +49,7 @@ function App() {
       </aside>
 
       {/* Main Area */}
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 flex flex-col min-w-0">
 
         {/* Mobile Top Bar */}
         <div className="md:hidden flex items-center gap-3 p-3 border-b border-[#2c2a33]">
