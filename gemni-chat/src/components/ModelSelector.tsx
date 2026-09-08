@@ -86,8 +86,10 @@ export default function ModelSelector({ models, providers, status, selected, set
   const place = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16);
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    // clientWidth, not innerWidth: fixed positioning excludes the scrollbar.
+    const viewportWidth = document.documentElement.clientWidth;
+    const width = Math.min(POPOVER_WIDTH, viewportWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
     setPlacement({
       left,
       bottom: window.innerHeight - rect.top + 8,
@@ -193,7 +195,7 @@ export default function ModelSelector({ models, providers, status, selected, set
               <div>
                 <p className="text-sm font-semibold text-foreground">Unlock all models</p>
                 <p className="text-xs text-muted-foreground/80">
-                  <span className="font-semibold text-pink-400">$8</span>/month
+                  <span className="font-semibold text-primary dark:text-pink-400">$8</span>/month
                 </p>
               </div>
               <button
@@ -324,8 +326,8 @@ export default function ModelSelector({ models, providers, status, selected, set
                               className={cn(
                                 "rounded p-0.5 transition-colors",
                                 fav
-                                  ? "text-yellow-400"
-                                  : "text-muted-foreground/30 opacity-0 hover:text-yellow-300 group-hover:opacity-100",
+                                  ? "text-yellow-500 dark:text-yellow-400"
+                                  : "text-muted-foreground/40 opacity-0 hover:text-yellow-500 group-hover:opacity-100 dark:hover:text-yellow-300",
                               )}
                             >
                               <Star className={cn("size-3.5", fav && "fill-current")} aria-hidden="true" />
@@ -338,12 +340,18 @@ export default function ModelSelector({ models, providers, status, selected, set
                         <div className="flex shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground/60">
                           {!m.available && <Lock className="size-3.5" aria-label="Not configured" />}
                           {m.reasoning && (
-                            <span title="Thinking model" className="rounded-md bg-purple-500/15 p-1 text-purple-300">
+                            <span
+                              title="Thinking model"
+                              className="rounded-md bg-purple-500/15 p-1 text-purple-700 dark:text-purple-300"
+                            >
                               <Brain className="size-3.5" aria-label="Thinking model" />
                             </span>
                           )}
                           {m.preview && (
-                            <span title="Preview model" className="rounded-md bg-amber-500/15 p-1 text-amber-300">
+                            <span
+                              title="Preview model"
+                              className="rounded-md bg-amber-500/15 p-1 text-amber-700 dark:text-amber-300"
+                            >
                               <FlaskConical className="size-3.5" aria-label="Preview model" />
                             </span>
                           )}

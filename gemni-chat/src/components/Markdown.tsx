@@ -2,8 +2,9 @@ import { isValidElement, useState, type CSSProperties, type ReactNode } from "re
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { Check, Copy } from "lucide-react";
+import { useTheme } from "../lib/theme";
 
 interface MarkdownRendererProps {
   markdown: string;
@@ -20,6 +21,7 @@ function extractCode(children: ReactNode): { code: string; language: string } {
 
 function CodeBlock({ code, language }: { code: string; language: string }) {
   const [copied, setCopied] = useState(false);
+  const { resolved: theme } = useTheme();
 
   const copy = async () => {
     try {
@@ -32,7 +34,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   };
 
   return (
-    <div className="not-prose my-4 overflow-hidden rounded-lg border border-secondary/60 bg-[hsl(270_16%_8%)] text-sm">
+    <div className="not-prose my-4 overflow-hidden rounded-lg border border-secondary/60 bg-code-background text-sm">
       <div className="flex items-center justify-between bg-secondary/50 px-3 py-1.5 text-xs text-muted-foreground">
         <span className="font-mono">{language || "text"}</span>
         <button
@@ -47,7 +49,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
       </div>
       <SyntaxHighlighter
         language={language || "text"}
-        style={oneDark as Record<string, CSSProperties>}
+        style={(theme === "dark" ? oneDark : oneLight) as Record<string, CSSProperties>}
         PreTag="div"
         customStyle={{
           margin: 0,

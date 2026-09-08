@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { PanelLeft, Settings2, Sun } from "lucide-react";
+import { Moon, PanelLeft, Sun } from "lucide-react";
 import Sidebarbox from "./components/Sidebarbox";
 import ChatBox from "./components/ChatBox";
+import SettingsMenu from "./components/SettingsMenu";
+import { useTheme } from "./lib/theme";
 import { cn } from "./lib/utils";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
 function App() {
+  const { resolved: theme, toggle: toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
   // Remounting ChatBox is the simplest way to start a fresh conversation.
   const [chatKey, setChatKey] = useState(0);
@@ -67,19 +70,19 @@ function App() {
         </div>
 
         <div className="absolute top-2 right-2 z-20 flex items-center gap-0.5 rounded-md bg-gradient-noise-top/80 p-1 backdrop-blur-sm">
+          <SettingsMenu />
           <button
             type="button"
-            aria-label="Settings"
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            onClick={toggleTheme}
             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
           >
-            <Settings2 className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Toggle theme"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
-          >
-            <Sun className="size-4" aria-hidden="true" />
+            {theme === "dark" ? (
+              <Sun className="size-4" aria-hidden="true" />
+            ) : (
+              <Moon className="size-4" aria-hidden="true" />
+            )}
           </button>
         </div>
 

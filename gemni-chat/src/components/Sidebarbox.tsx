@@ -28,7 +28,7 @@ const Sidebarbox = ({ onNewChat }: Props) => {
       <button
         type="button"
         onClick={onNewChat}
-        className="border-reflect mt-2 flex h-9 w-full items-center justify-center rounded-lg bg-primary/20 text-sm font-semibold text-pink-200 transition-colors hover:bg-primary/30"
+        className="border-reflect mt-2 flex h-9 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 dark:bg-primary/20 dark:text-pink-200 dark:hover:bg-primary/30"
       >
         New Chat
       </button>
@@ -48,7 +48,7 @@ const Sidebarbox = ({ onNewChat }: Props) => {
       <div className="mt-2 flex-1 overflow-y-auto">
         {groups.map((g) => (
           <div key={g.label} className="mb-3">
-            <div className="px-2 py-1 text-xs font-semibold text-pink-300/80">{g.label}</div>
+            <div className="px-2 py-1 text-xs font-semibold text-primary dark:text-pink-300/80">{g.label}</div>
             {g.items.map((item) => (
               <button
                 key={item}

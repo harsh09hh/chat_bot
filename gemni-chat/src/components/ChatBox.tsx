@@ -412,7 +412,7 @@ const ChatBox = () => {
                       {m.modelName ? `${m.modelName} is thinking` : "Thinking"}
                     </div>
                   ) : (
-                    <div className="prose prose-invert max-w-none">
+                    <div className="prose max-w-none">
                       <MarkdownRenderer markdown={m.content} />
                     </div>
                   )}
@@ -504,7 +504,7 @@ const ChatBox = () => {
                     type="submit"
                     disabled={!canSend}
                     aria-label="Send message"
-                    className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-primary/20 disabled:text-pink-100/60"
+                    className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-primary/30 disabled:text-primary-foreground/60"
                   >
                     <ArrowUp className="size-5" aria-hidden="true" />
                   </button>

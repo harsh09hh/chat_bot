@@ -43,11 +43,60 @@
   --color-chat-overlay: var(--chat-overlay);
   --color-gradient-noise-top: var(--gradient-noise-top);
   --color-wordmark: var(--wordmark-color);
+  --color-code-background: var(--code-background);
 }
 
-/* Dark plum palette in the style of t3.chat. The app is dark-only. */
+/*
+ * Light theme: a lavender page with a near-white chat panel, sampled from
+ * t3.chat. This is the default so a first paint without JS is still coherent;
+ * main.tsx puts the stored preference on <html> before rendering.
+ */
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
+  --background: hsl(294 46% 92%);
+  --foreground: hsl(296 56% 21%);
+  --card: hsl(300 60% 98%);
+  --card-foreground: hsl(296 56% 21%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(296 56% 21%);
+  --primary: hsl(334 47% 43%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(300 35% 88%);
+  --secondary-foreground: hsl(296 41% 34%);
+  --muted: hsl(300 30% 90%);
+  --muted-foreground: hsl(296 30% 40%);
+  --accent: hsl(300 40% 89%);
+  --accent-foreground: hsl(296 56% 21%);
+  --destructive: hsl(335 74% 40%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(300 25% 84%);
+  --input: hsl(300 25% 84%);
+  --ring: hsl(333 71% 51%);
+  --sidebar: hsl(294 46% 92%);
+  --sidebar-foreground: hsl(296 56% 21%);
+  --sidebar-primary: hsl(334 47% 43%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(300 40% 87%);
+  --sidebar-accent-foreground: hsl(296 56% 21%);
+  --sidebar-border: hsl(300 25% 84%);
+  --sidebar-ring: hsl(333 71% 51%);
+  --chat-border: hsl(300 25% 88%);
+  --chat-background: hsl(300 60% 98%);
+  --chat-input-background: hsla(300, 60%, 98%, 0.72);
+  --chat-overlay: hsla(300, 60%, 98%, 0.8);
+  --gradient-noise-top: hsl(295 45% 94%);
+  --wordmark-color: hsl(334 47% 43%);
+  --code-background: hsl(300 30% 96%);
+  --prose-link: hsl(334 60% 40%);
+  --gradient-border:
+    linear-gradient(180deg, rgba(162, 59, 103, 0), rgba(162, 59, 103, 0.32), rgba(162, 59, 103, 0.06)),
+    linear-gradient(15deg, rgba(162, 59, 103, 0.06), rgba(162, 59, 103, 0.32));
+}
+
+/* Dark theme: the plum palette t3.chat ships by default. */
+.dark {
+  color-scheme: dark;
   --background: hsl(313.8 24.5% 10.4%);
   --foreground: hsl(270 20% 97.8%);
   --card: hsl(300 15.8% 3.7%);
@@ -77,11 +126,15 @@
   --sidebar-ring: hsl(333.3 71.4% 50.6%);
   --chat-border: hsl(333.3 22% 16.1%);
   --chat-background: hsl(270 16.13% 12.16%);
-  --chat-input-gradient: hsl(289 23% 23%);
   --chat-input-background: hsla(270, 10%, 20%, 0.4);
   --chat-overlay: hsla(270, 16%, 12%, 0.75);
   --gradient-noise-top: hsl(309 15% 9%);
-  --wordmark-color: #e3bad1;
+  --wordmark-color: hsl(325 43% 81%);
+  --code-background: hsl(270 16% 8%);
+  --prose-link: hsl(333 71% 72%);
+  --gradient-border:
+    linear-gradient(180deg, rgba(147, 51, 91, 0), rgba(147, 51, 91, 0.74), rgba(147, 51, 91, 0.09)),
+    linear-gradient(15deg, rgba(147, 51, 91, 0.09), rgba(147, 51, 91, 0.74));
 }
 
 /*
@@ -139,12 +192,9 @@
   background: transparent;
 }
 
-/* Gradient hairline border around the composer shell. */
+/* Gradient hairline border around the composer shell and the New Chat button. */
 .border-reflect {
   position: relative;
-  --gradient-border:
-    linear-gradient(180deg, rgba(147, 51, 91, 0), rgba(147, 51, 91, 0.74), rgba(147, 51, 91, 0.09)),
-    linear-gradient(15deg, rgba(147, 51, 91, 0.09), rgba(147, 51, 91, 0.74));
 }
 .border-reflect::before {
   content: "";
@@ -164,12 +214,12 @@
   mask-composite: exclude;
 }
 
-/* Assistant replies: prose colours on the plum palette. */
+/* Assistant replies: prose colours follow the active theme's tokens. */
 .prose {
   --tw-prose-body: var(--foreground);
   --tw-prose-headings: var(--foreground);
   --tw-prose-lead: var(--secondary-foreground);
-  --tw-prose-links: hsl(333 71% 72%);
+  --tw-prose-links: var(--prose-link);
   --tw-prose-bold: var(--foreground);
   --tw-prose-counters: var(--muted-foreground);
   --tw-prose-bullets: var(--muted-foreground);
