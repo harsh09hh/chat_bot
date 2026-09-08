@@ -1,9 +1,9 @@
 import { useState, useCallback, useRef } from "react";
-import Chat, {Message}  from "../lib/chat";
+import { streamChat, type Message } from "../lib/chat";
 
 export function useChat() {
   const [messages, setMessages]     = useState<Message[]>([]);
-  const [modelId,  setModelId]      = useState("gemini-2.5-flash");
+  const [modelId,  setModelId]      = useState("google:gemini-3.5-flash-lite");
   const [loading,  setLoading]      = useState(false);
   const assistantBufferRef          = useRef("");
 
@@ -19,13 +19,15 @@ export function useChat() {
     setLoading(true);
 
     try {
-      await Chat(updatedHistory, modelId, (chunk) => {
-        assistantBufferRef.current += chunk;
-        // Update the last (assistant) message in place
-        setMessages([
-          ...updatedHistory,
-          { role: "assistant", content: assistantBufferRef.current },
-        ]);
+      await streamChat(updatedHistory, modelId, {
+        onText: (chunk) => {
+          assistantBufferRef.current += chunk;
+          // Update the last (assistant) message in place
+          setMessages([
+            ...updatedHistory,
+            { role: "assistant", content: assistantBufferRef.current },
+          ]);
+        },
       });
     } finally {
       setLoading(false);

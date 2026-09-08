@@ -1,5 +1,5 @@
 // lib/contextManager.ts
-import { CoreMessage } from "ai";
+import type { Message as CoreMessage } from "./chat";
 
 export interface ConversationContext {
   summary: string;          // compressed history
@@ -8,7 +8,6 @@ export interface ConversationContext {
   activeModel: string;
 }
 
-const SUMMARY_EVERY_N_TURNS = 6;  // summarise after every 6 turns
 const KEEP_RECENT_N         = 4;  // always keep last 4 messages verbatim
 
 /** Call this after every assistant reply */
