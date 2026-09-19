@@ -3,12 +3,14 @@ import { Moon, PanelLeft, Sun } from "lucide-react";
 import Sidebarbox from "./components/Sidebarbox";
 import ChatBox from "./components/ChatBox";
 import SettingsMenu from "./components/SettingsMenu";
+import AuthScreen from "./components/AuthScreen";
+import { useAuth } from "./lib/authContext";
 import { useTheme } from "./lib/theme";
 import { cn } from "./lib/utils";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
-function App() {
+function Shell() {
   const { resolved: theme, toggle: toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
   // Remounting ChatBox is the simplest way to start a fresh conversation.
@@ -92,6 +94,14 @@ function App() {
       </main>
     </div>
   );
+}
+
+function App() {
+  const { status } = useAuth();
+  if (status === "loading") {
+    return <div className="flex h-dvh w-full items-center justify-center bg-background text-sm text-muted-foreground">Loading…</div>;
+  }
+  return status === "authenticated" ? <Shell /> : <AuthScreen />;
 }
 
 export default App;

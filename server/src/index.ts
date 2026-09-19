@@ -1,14 +1,23 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import { APICallError, RetryError, streamText, type ModelMessage } from "ai";
 import { config, readEnvKey } from "./config";
+import { connectDb } from "./db";
+import { requireAuth } from "./auth/middleware";
+import { authRouter } from "./routes/auth";
 import { buildRegistry, RegistryError, type ResolvedModel } from "./providers/registry";
 
 const registry = buildRegistry(readEnvKey);
 
 const app = express();
-app.use(cors());
+// `credentials` lets the browser send the httpOnly refresh-token cookie, which
+// requires naming the allowed origins explicitly (a wildcard is rejected).
+app.use(cors({ origin: config.clientOrigins, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
+app.use(cookieParser());
+
+app.use("/api/auth", authRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, providers: registry.providers() });
@@ -97,7 +106,7 @@ function describeError(err: unknown, providerName: string): ChatFailure {
 //   done   { finishReason, usage, ttftMs, totalMs, ...model info }
 //   error  { message, status?, retryable }
 
-app.post("/api/chat", async (req, res) => {
+app.post("/api/chat", requireAuth, async (req, res) => {
   const body = (req.body ?? {}) as { messages?: unknown; modelId?: unknown };
 
   const parsed = parseMessages(body.messages);
@@ -212,13 +221,21 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
-app.listen(config.port, () => {
-  for (const p of registry.providers()) {
-    console.log(
-      p.configured
-        ? `[providers] ${p.name}: ${p.modelCount} models (${p.envVar} set)`
-        : `[providers] ${p.name}: not configured. Set ${p.envVar} in server/.env (get a key at ${p.keyUrl})`,
-    );
-  }
-  console.log(`Server running on http://localhost:${config.port}`);
-});
+// Auth needs the database, so don't accept traffic until it is connected.
+connectDb()
+  .then(() => {
+    app.listen(config.port, () => {
+      for (const p of registry.providers()) {
+        console.log(
+          p.configured
+            ? `[providers] ${p.name}: ${p.modelCount} models (${p.envVar} set)`
+            : `[providers] ${p.name}: not configured. Set ${p.envVar} in server/.env (get a key at ${p.keyUrl})`,
+        );
+      }
+      console.log(`Server running on http://localhost:${config.port}`);
+    });
+  })
+  .catch((err: Error) => {
+    console.error(`[mongo] could not connect: ${err.message}`);
+    process.exit(1);
+  });

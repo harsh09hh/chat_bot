@@ -1,5 +1,6 @@
-import { LogIn, Search } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "../lib/authContext";
 
 type Props = {
   onNewChat: () => void;
@@ -12,6 +13,7 @@ const THREAD_GROUPS = [
 ];
 
 const Sidebarbox = ({ onNewChat }: Props) => {
+  const { user, logout } = useAuth();
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const groups = THREAD_GROUPS.map((g) => ({
@@ -65,13 +67,21 @@ const Sidebarbox = ({ onNewChat }: Props) => {
         )}
       </div>
 
-      <button
-        type="button"
-        className="flex w-full items-center gap-4 rounded-lg p-4 text-muted-foreground transition-colors hover:bg-sidebar-accent"
-      >
-        <LogIn className="size-4" aria-hidden="true" />
-        <span className="text-sm">Login</span>
-      </button>
+      <div className="flex items-center gap-2 rounded-lg p-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">{user?.name}</div>
+          <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
+        </div>
+        <button
+          type="button"
+          aria-label="Log out"
+          title="Log out"
+          onClick={() => void logout()}
+          className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <LogOut className="size-4" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 };

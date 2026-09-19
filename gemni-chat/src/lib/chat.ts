@@ -1,10 +1,8 @@
+import axios from "axios";
 import { createParser } from "eventsource-parser";
+import { API_URL, http } from "./http";
 
-/** Backend origin. Override with VITE_API_URL in gemni-chat/.env for deployments. */
-export const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001").replace(
-  /\/+$/,
-  "",
-);
+export { API_URL };
 
 export type Role = "user" | "assistant" | "system";
 
@@ -84,9 +82,26 @@ export interface StreamHandlers {
 }
 
 export async function fetchModels(signal?: AbortSignal): Promise<Catalog> {
-  const res = await fetch(`${API_URL}/api/models`, { signal });
-  if (!res.ok) throw new ChatError(`Failed to load models (${res.status})`, res.status);
-  return (await res.json()) as Catalog;
+  try {
+    const { data } = await http.get<Catalog>("/api/models", { signal });
+    return data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response) {
+      throw new ChatError(`Failed to load models (${err.response.status})`, err.response.status);
+    }
+    throw err;
+  }
+}
+
+/** Error responses to a streaming request arrive as a stream too; read out the JSON `error`. */
+async function readStreamError(body: unknown): Promise<string | undefined> {
+  if (!(body instanceof ReadableStream)) return undefined;
+  try {
+    const text = await new Response(body).text();
+    return (JSON.parse(text) as { error?: string }).error;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -99,18 +114,24 @@ export async function streamChat(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<ReplyMeta> {
-  const res = await fetch(`${API_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, modelId }),
-    signal,
-  });
-
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ChatError(body.error ?? `Request failed (${res.status})`, res.status);
+  // axios's fetch adapter is what lets the response stay a stream; the interceptors
+  // in ./http still attach the access token and refresh it on a 401.
+  let body: ReadableStream<Uint8Array>;
+  try {
+    const res = await http.post<ReadableStream<Uint8Array>>(
+      "/api/chat",
+      { messages, modelId },
+      { adapter: "fetch", responseType: "stream", signal },
+    );
+    body = res.data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response) {
+      const message = await readStreamError(err.response.data);
+      throw new ChatError(message ?? `Request failed (${err.response.status})`, err.response.status);
+    }
+    throw err;
   }
-  if (!res.body) throw new ChatError("No response body");
+  if (!body) throw new ChatError("No response body");
 
   let meta: ReplyMeta | undefined;
   let failure: ChatError | undefined;
@@ -140,7 +161,7 @@ export async function streamChat(
     },
   });
 
-  const reader = res.body.getReader();
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   while (true) {
     const { done, value } = await reader.read();
