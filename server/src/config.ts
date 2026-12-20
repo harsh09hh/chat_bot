@@ -47,6 +47,23 @@ export const config = {
     .map((o) => o.trim())
     .filter(Boolean),
   isProduction: process.env.NODE_ENV === "production",
+  limits: {
+    /** Saved chats per user. Creating another is refused until one is deleted. */
+    maxChats: Number(process.env.MAX_CHATS_PER_USER) || 4,
+    /** User messages per chat. */
+    maxMessagesPerChat: Number(process.env.MAX_MESSAGES_PER_CHAT) || 20,
+    /** Longest single user message, in characters. */
+    maxMessageChars: 8000,
+  },
+  memory: {
+    /** Pinecone key, held in the PINECONE variable. Memory is switched off when unset. */
+    apiKey: readEnvKey("PINECONE"),
+    indexName: readEnvKey("PINECONE_INDEX") ?? "chat-memory",
+    /** Past exchanges retrieved per question. */
+    topK: 4,
+    /** Matches scoring below this (cosine similarity) are treated as noise. */
+    minScore: Number(process.env.MEMORY_MIN_SCORE) || 0.3,
+  },
 };
 
 /** Throws at startup if a secret is missing, so a misconfigured server never runs half-secured. */

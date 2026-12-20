@@ -6,7 +6,6 @@ import {
   Globe,
   GraduationCap,
   Newspaper,
-  Paperclip,
   RefreshCw,
   Sparkles,
   Square,
@@ -17,11 +16,16 @@ import {
   ChatError,
   fetchModels,
   streamChat,
-  type Message,
+  type ConversationSummary,
+  type Limits,
   type ModelInfo,
   type ProviderInfo,
   type ReplyMeta,
+  type SourceLink,
+  type StoredMessage,
 } from "../lib/chat";
+import { getConversation } from "../lib/conversations";
+import { errorMessage } from "../lib/http";
 import { cn } from "../lib/utils";
 import MarkdownRenderer from "./Markdown";
 import ModelSelector, { type CatalogStatus } from "./ModelSelector";
@@ -86,13 +90,31 @@ const CATEGORIES = [
   },
 ];
 
-/** A message as shown in the UI: the wire shape plus streaming state. */
-type UiMessage = Message & {
+/** A message as shown in the UI: what is stored, plus streaming state. */
+type UiMessage = {
+  role: "user" | "assistant";
+  content: string;
   pending?: boolean;
   modelName?: string;
   meta?: ReplyMeta;
+  sources?: SourceLink[];
+  /** Past exchanges recalled from semantic memory for this answer. */
+  memoryHits?: number;
+  webSearch?: boolean;
   error?: string;
 };
+
+function toUi(m: StoredMessage): UiMessage {
+  return {
+    role: m.role,
+    content: m.content,
+    meta: m.meta,
+    modelName: m.meta?.modelName,
+    sources: m.sources,
+    memoryHits: m.memoryHits,
+    webSearch: m.webSearch,
+  };
+}
 
 function loadSavedModel(): string | null {
   try {
@@ -117,8 +139,10 @@ function pickDefaultModel(models: ModelInfo[], saved: string | null): string {
   return available[0]?.id ?? "";
 }
 
-function formatMeta(meta: ReplyMeta): string {
+function formatMeta(meta: ReplyMeta, m: UiMessage): string {
   const parts = [meta.modelName];
+  if (m.webSearch) parts.push("web search");
+  if (m.memoryHits) parts.push(`${m.memoryHits} past ${m.memoryHits === 1 ? "chat" : "chats"} recalled`);
   const reasoning = meta.usage.reasoningTokens ?? 0;
   // Gemini counts thinking tokens as output; report only the visible text.
   const textTokens = meta.usage.outputTokens !== undefined ? Math.max(0, meta.usage.outputTokens - reasoning) : undefined;
@@ -133,6 +157,14 @@ function formatMeta(meta: ReplyMeta): string {
     parts.push(reasoning > 0 ? `${textTokens} tokens (${reasoning} thinking)` : `${textTokens} tokens`);
   }
   return parts.join(" · ");
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -166,9 +198,23 @@ function IconButton({
   );
 }
 
-const ChatBox = () => {
+interface ChatBoxProps {
+  /** Open a saved chat. Read once on mount; App remounts ChatBox to switch chats. */
+  conversationId: string | null;
+  limits: Limits;
+  /** A reply was saved: `summary` is the chat's new state when the server sent it. */
+  onSaved: (id: string, summary?: ConversationSummary) => void;
+  onNewChat: () => void;
+}
+
+const ChatBox = ({ conversationId, limits, onSaved, onNewChat }: ChatBoxProps) => {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [convId, setConvId] = useState<string | undefined>(conversationId ?? undefined);
+  const [userCount, setUserCount] = useState(0);
+  const [historyStatus, setHistoryStatus] = useState<"ready" | "loading" | "error">(conversationId ? "loading" : "ready");
+  const [historyError, setHistoryError] = useState("");
+  const [webSearch, setWebSearch] = useState(false);
   const [modelId, setModelId] = useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
@@ -205,6 +251,28 @@ const ChatBox = () => {
     return () => abortRef.current?.abort();
   }, [loadCatalog]);
 
+  // Opening a saved chat: fetch its whole history so the user can carry on where they left off.
+  // Only on mount: a chat saved while streaming also changes `conversationId`, and reloading
+  // then could replace what is on screen with a copy that hasn't finished saving.
+  const openedId = useRef(conversationId);
+  useEffect(() => {
+    const id = openedId.current;
+    if (!id) return;
+    const abort = new AbortController();
+    getConversation(id, abort.signal)
+      .then((detail) => {
+        setMessages(detail.messages.map(toUi));
+        setUserCount(detail.conversation.userMessageCount);
+        setHistoryStatus("ready");
+      })
+      .catch((err) => {
+        if (abort.signal.aborted) return;
+        setHistoryError(errorMessage(err, "Could not load this chat."));
+        setHistoryStatus("error");
+      });
+    return () => abort.abort();
+  }, []);
+
   // Keep the newest message in view unless the reader has scrolled up.
   useEffect(() => {
     const el = scrollRef.current;
@@ -231,22 +299,32 @@ const ChatBox = () => {
 
   const currentModel = models.find((m) => m.id === modelId);
   const noProviderConfigured = catalogStatus === "ready" && !models.some((m) => m.available);
-  const ready = catalogStatus === "ready" && modelId !== "";
-  const canSend = ready && !loading && input.trim() !== "";
+  const ready = catalogStatus === "ready" && modelId !== "" && historyStatus === "ready";
+  const atLimit = userCount >= limits.maxMessagesPerChat;
+  const canSend = ready && !loading && !atLimit && input.trim() !== "";
+  const searchSupported = currentModel?.webSearch === true;
+  const searchOn = webSearch && searchSupported;
 
-  /** Send `text` as the next user turn on top of `base`. */
-  const send = async (text: string, base: UiMessage[]) => {
+  /**
+   * Send `text` as the next user turn on top of `base` (what the screen shows before it).
+   * The server keeps the history, so only the new message goes over the wire; with
+   * `regenerate` it replaces the last saved exchange instead of adding one.
+   */
+  const send = async (text: string, base: UiMessage[], regenerate = false) => {
     text = text.trim();
     if (!text || !ready || loading) return;
+    if (!regenerate && atLimit) return;
 
-    const userMsg: UiMessage = { role: "user", content: text };
-    // Send only clean turns: drop failed or empty assistant placeholders.
-    const history: Message[] = [...base, userMsg]
-      .filter((m) => !m.error && m.content.trim() !== "")
-      .map(({ role, content }) => ({ role, content }));
+    const startedNewChat = convId === undefined;
+    let liveId = convId;
+    let saved = false;
 
     stickToBottomRef.current = true;
-    setMessages([...base, userMsg, { role: "assistant", content: "", pending: true, modelName: currentModel?.name }]);
+    setMessages([
+      ...base,
+      { role: "user", content: text },
+      { role: "assistant", content: "", pending: true, modelName: currentModel?.name },
+    ]);
     setInput("");
     setLoading(true);
     requestAnimationFrame(resizeTextarea);
@@ -264,26 +342,51 @@ const ChatBox = () => {
 
     try {
       const meta = await streamChat(
-        history,
-        modelId,
+        { conversationId: convId, message: text, modelId, webSearch: searchOn, regenerate },
         {
+          onStart: (info) => {
+            // A new chat gets its id from the server here, before any text arrives.
+            if (info.conversationId) liveId = info.conversationId;
+          },
+          onMemory: (hits) => updateLast({ memoryHits: hits }),
           onText: (chunk) => {
             reply += chunk;
             updateLast({ content: reply });
           },
+          onSources: (sources) => updateLast({ sources }),
         },
         abort.signal,
       );
-      updateLast({ content: reply, meta, pending: false });
+      saved = true;
+      updateLast({ content: reply, meta, pending: false, webSearch: searchOn || undefined });
+      if (meta.conversation) setUserCount(meta.conversation.userMessageCount);
+      if (liveId) {
+        setConvId(liveId);
+        onSaved(liveId, meta.conversation);
+      }
     } catch (err) {
       if (abort.signal.aborted) {
-        updateLast({ content: reply, pending: false, error: reply ? undefined : "Stopped before the model replied." });
+        // Stopped after some text: the server kept the partial reply. Before any text it discards the turn.
+        if (reply) {
+          saved = true;
+          updateLast({ content: reply, pending: false });
+          if (!regenerate) setUserCount((c) => c + 1);
+          if (liveId) {
+            setConvId(liveId);
+            onSaved(liveId);
+          }
+        } else {
+          updateLast({ pending: false, error: "Stopped before the model replied." });
+        }
       } else {
         console.error(err);
+        if (err instanceof ChatError && err.code === "message_limit") setUserCount(limits.maxMessagesPerChat);
         const message = err instanceof ChatError ? err.message : "Something went wrong. Please try again.";
         updateLast({ content: reply, error: message, pending: false });
       }
     } finally {
+      // An unsaved first turn leaves no chat on the server, so forget the id it was given.
+      if (!saved && startedNewChat) setConvId(undefined);
       setLoading(false);
       abortRef.current = null;
     }
@@ -293,11 +396,14 @@ const ChatBox = () => {
 
   const stop = () => abortRef.current?.abort();
 
-  /** Re-run the turn that produced message `index` with the current model. */
+  /** Re-run the latest turn with the current model. Earlier turns can't be re-run. */
   const retry = (index: number) => {
     const userIndex = messages[index].role === "user" ? index : index - 1;
-    if (userIndex < 0 || messages[userIndex].role !== "user") return;
-    void send(messages[userIndex].content, messages.slice(0, userIndex));
+    if (userIndex < 0 || userIndex < messages.length - 2 || messages[userIndex].role !== "user") return;
+    const reply = messages[userIndex + 1];
+    // A reply that was saved is replaced; a failed turn was never saved, so it is a plain send.
+    const regenerate = convId !== undefined && !!reply && !reply.error && !reply.pending;
+    void send(messages[userIndex].content, messages.slice(0, userIndex), regenerate);
   };
 
   const copyMessage = async (index: number) => {
@@ -327,7 +433,20 @@ const ChatBox = () => {
       {/* Scrollable conversation */}
       {/* px-2 mirrors the composer wrapper so both columns resolve to the same width. */}
       <div ref={scrollRef} onScroll={onScroll} className="absolute inset-0 overflow-y-auto px-2">
-        {messages.length === 0 ? (
+        {historyStatus !== "ready" ? (
+          <div className="flex h-full items-center justify-center px-4 text-sm text-muted-foreground">
+            {historyStatus === "loading" ? (
+              "Loading chat…"
+            ) : (
+              <div className="text-center">
+                <p>{historyError}</p>
+                <button type="button" onClick={onNewChat} className="mt-2 underline">
+                  Start a new chat
+                </button>
+              </div>
+            )}
+          </div>
+        ) : messages.length === 0 ? (
           <div className={cn(COLUMN, "flex flex-col px-4 pt-[max(15vh,2.5rem)] pb-48")}>
             <h2 className="text-3xl font-semibold text-foreground">How can I help you?</h2>
 
@@ -391,9 +510,11 @@ const ChatBox = () => {
                       {m.content}
                     </div>
                     <div className="absolute right-0 mt-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                      <IconButton label="Retry" onClick={() => retry(i)}>
-                        <RefreshCw className="size-4" aria-hidden="true" />
-                      </IconButton>
+                      {i >= messages.length - 2 && !loading && (
+                        <IconButton label="Retry" onClick={() => retry(i)}>
+                          <RefreshCw className="size-4" aria-hidden="true" />
+                        </IconButton>
+                      )}
                       <IconButton label="Copy" onClick={() => void copyMessage(i)}>
                         {copiedIndex === i ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                       </IconButton>
@@ -417,6 +538,24 @@ const ChatBox = () => {
                     </div>
                   )}
 
+                  {m.sources && m.sources.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-muted-foreground/70">Sources</span>
+                      {m.sources.map((s) => (
+                        <a
+                          key={s.url}
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={s.url}
+                          className="max-w-[16rem] truncate rounded-full border border-chat-border px-2.5 py-1 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+                        >
+                          {s.title || hostOf(s.url)}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
                   {m.error && (
                     <p className="mt-3 rounded-lg border border-destructive/40 bg-destructive/15 px-3 py-2 text-sm text-foreground">
                       {m.error}
@@ -428,10 +567,12 @@ const ChatBox = () => {
                       <IconButton label="Copy" onClick={() => void copyMessage(i)}>
                         {copiedIndex === i ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                       </IconButton>
-                      <IconButton label="Retry" onClick={() => retry(i)}>
-                        <RefreshCw className="size-4" aria-hidden="true" />
-                      </IconButton>
-                      {m.meta && <span className="ml-1 select-none text-muted-foreground/70">{formatMeta(m.meta)}</span>}
+                      {i >= messages.length - 2 && !loading && (
+                        <IconButton label="Retry" onClick={() => retry(i)}>
+                          <RefreshCw className="size-4" aria-hidden="true" />
+                        </IconButton>
+                      )}
+                      {m.meta && <span className="ml-1 select-none text-muted-foreground/70">{formatMeta(m.meta, m)}</span>}
                     </div>
                   )}
                 </div>
@@ -449,6 +590,19 @@ const ChatBox = () => {
               onSubmit={onSubmit}
               className="relative flex w-full flex-col items-stretch gap-2 rounded-t-xl border border-b-0 border-white/5 bg-secondary/[0.045] px-3 pt-3 pb-3"
             >
+              {atLimit && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
+                >
+                  <span>
+                    This chat has reached its limit of {limits.maxMessagesPerChat} messages. Start a new chat to keep going.
+                  </span>
+                  <button type="button" onClick={onNewChat} className="font-semibold underline">
+                    New chat
+                  </button>
+                </div>
+              )}
               <textarea
                 ref={textareaRef}
                 value={input}
@@ -458,9 +612,9 @@ const ChatBox = () => {
                   resizeTextarea();
                 }}
                 onKeyDown={onKeyDown}
-                placeholder="Type your message here..."
+                placeholder={atLimit ? "Message limit reached" : "Type your message here..."}
                 aria-label="Message input"
-                disabled={!ready && catalogStatus !== "loading"}
+                disabled={(!ready && catalogStatus !== "loading" && historyStatus === "ready") || atLimit}
                 className="max-h-[200px] min-h-[48px] w-full resize-none bg-transparent text-base leading-6 text-foreground outline-none placeholder:text-secondary-foreground/60 disabled:opacity-50"
               />
 
@@ -476,20 +630,41 @@ const ChatBox = () => {
                   />
                   <button
                     type="button"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-secondary-foreground/10 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40"
+                    onClick={() => setWebSearch((v) => !v)}
+                    disabled={!searchSupported}
+                    aria-pressed={searchOn}
+                    title={
+                      !searchSupported
+                        ? `${currentModel?.name ?? "This model"} can't search the web. Pick a GPT-OSS model to use Search.`
+                        : searchOn
+                          ? "Web search is on for your next message"
+                          : "Search the web before answering"
+                    }
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+                      searchOn
+                        ? "border-primary/50 bg-primary/20 text-foreground"
+                        : "border-secondary-foreground/10 text-muted-foreground hover:bg-muted/40",
+                      "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+                    )}
                   >
                     <Globe className="size-4" aria-hidden="true" />
                     Search
                   </button>
-                  <button
-                    type="button"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-secondary-foreground/10 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40"
-                  >
-                    <Paperclip className="size-4" aria-hidden="true" />
-                    Attach
-                  </button>
                 </div>
 
+                <div className="flex items-center gap-2">
+                {userCount > 0 && (
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums select-none",
+                      atLimit ? "font-semibold text-amber-500" : "text-muted-foreground/70",
+                    )}
+                    title={`${userCount} of ${limits.maxMessagesPerChat} messages used in this chat`}
+                  >
+                    {userCount}/{limits.maxMessagesPerChat}
+                  </span>
+                )}
                 {loading ? (
                   <button
                     type="button"
@@ -509,6 +684,7 @@ const ChatBox = () => {
                     <ArrowUp className="size-5" aria-hidden="true" />
                   </button>
                 )}
+                </div>
               </div>
             </form>
           </div>

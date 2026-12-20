@@ -33,6 +33,7 @@ export const groqProvider: ProviderDefinition = {
       description: "OpenAI open-weight reasoning model.",
       contextWindow: 131_072,
       reasoning: true,
+      webSearch: true,
     },
     {
       model: "openai/gpt-oss-20b",
@@ -40,6 +41,7 @@ export const groqProvider: ProviderDefinition = {
       description: "OpenAI open-weight, smaller and faster.",
       contextWindow: 131_072,
       reasoning: true,
+      webSearch: true,
     },
     {
       model: "qwen/qwen3.8-27b",
@@ -52,5 +54,10 @@ export const groqProvider: ProviderDefinition = {
   create(apiKey) {
     const groq = createGroq({ apiKey });
     return (model) => groq(model);
+  },
+  // Groq's browser search is offered on the gpt-oss models only.
+  webSearchTools(apiKey) {
+    const groq = createGroq({ apiKey });
+    return { browser_search: groq.tools.browserSearch({}) };
   },
 };

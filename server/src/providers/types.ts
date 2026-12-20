@@ -1,4 +1,4 @@
-import type { LanguageModel } from "ai";
+import type { LanguageModel, ToolSet } from "ai";
 
 export type ProviderId = "google" | "groq";
 
@@ -16,6 +16,8 @@ export interface ModelSpec {
   preview?: boolean;
   /** Shown under the Favorites tab in the UI. */
   favorite?: boolean;
+  /** The provider can ground this model's answers with live web search. */
+  webSearch?: boolean;
 }
 
 /**
@@ -34,6 +36,8 @@ export interface ProviderDefinition {
   models: ModelSpec[];
   /** Build a model factory bound to an API key. */
   create(apiKey: string): (model: string) => LanguageModel;
+  /** Tools that switch on the provider's built-in web search, for models flagged `webSearch`. */
+  webSearchTools?(apiKey: string): ToolSet;
 }
 
 /** A model as exposed to clients by GET /api/models. */

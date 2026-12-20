@@ -1,4 +1,4 @@
-import type { LanguageModel } from "ai";
+import type { LanguageModel, ToolSet } from "ai";
 import { googleProvider } from "./google";
 import { groqProvider } from "./groq";
 import type {
@@ -24,12 +24,15 @@ export class RegistryError extends Error {
 export interface ResolvedModel {
   info: ModelInfo;
   model: LanguageModel;
+  /** Present when this model supports web search; pass to streamText to enable it. */
+  webSearchTools?: ToolSet;
 }
 
 interface Entry {
   def: ProviderDefinition;
   /** Present only when the provider's API key is configured. */
   factory?: (model: string) => LanguageModel;
+  webSearchTools?: ToolSet;
 }
 
 export function modelRef(provider: ProviderId, model: string): string {
@@ -52,7 +55,11 @@ export class ProviderRegistry {
   ) {
     for (const def of definitions) {
       const key = getKey(def.envVar);
-      this.entries.set(def.id, { def, factory: key ? def.create(key) : undefined });
+      this.entries.set(def.id, {
+        def,
+        factory: key ? def.create(key) : undefined,
+        webSearchTools: key ? def.webSearchTools?.(key) : undefined,
+      });
     }
   }
 
@@ -90,7 +97,11 @@ export class ProviderRegistry {
         `${entry.def.name} is not configured. Set ${entry.def.envVar} in server/.env (get a key at ${entry.def.keyUrl}).`,
       );
     }
-    return { info: this.toInfo(entry, spec), model: entry.factory(spec.model) };
+    return {
+      info: this.toInfo(entry, spec),
+      model: entry.factory(spec.model),
+      webSearchTools: spec.webSearch ? entry.webSearchTools : undefined,
+    };
   }
 
   private toInfo(entry: Entry, spec: ModelSpec): ModelInfo {

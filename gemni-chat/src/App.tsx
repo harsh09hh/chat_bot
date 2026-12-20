@@ -4,7 +4,10 @@ import Sidebarbox from "./components/Sidebarbox";
 import ChatBox from "./components/ChatBox";
 import SettingsMenu from "./components/SettingsMenu";
 import AuthScreen from "./components/AuthScreen";
+import { useConversations } from "./hooks/useConversations";
+import { errorMessage } from "./lib/http";
 import { useAuth } from "./lib/authContext";
+import type { ConversationSummary } from "./lib/chat";
 import { useTheme } from "./lib/theme";
 import { cn } from "./lib/utils";
 
@@ -13,8 +16,18 @@ const DESKTOP_QUERY = "(min-width: 768px)";
 function Shell() {
   const { resolved: theme, toggle: toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
-  // Remounting ChatBox is the simplest way to start a fresh conversation.
+  const { conversations, limits, status: listStatus, refresh, upsert, remove } = useConversations();
+  // The chat on screen: null is a fresh, unsaved one. ChatBox is remounted (via chatKey)
+  // whenever the user switches chat; a chat that gets saved mid-stream just gets its id.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [chatKey, setChatKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // Follow the breakpoint: open by default on desktop, closed on phones.
   // Only crossing the breakpoint changes it, so a manual toggle survives resizes.
@@ -34,9 +47,44 @@ function Shell() {
     };
   }, []);
 
-  const newChat = () => {
-    setChatKey((k) => k + 1);
+  const closeSidebarOnPhone = () => {
     if (window.innerWidth < 768) setSidebarOpen(false);
+  };
+
+  const openChat = (id: string | null) => {
+    setActiveId(id);
+    setChatKey((k) => k + 1);
+    setNotice(null);
+    closeSidebarOnPhone();
+  };
+
+  const newChat = () => {
+    if (conversations.length >= limits.maxChats) {
+      setNotice(`You've reached the limit of ${limits.maxChats} chats. Delete one to start a new chat.`);
+      setSidebarOpen(true); // the notice lives in the sidebar, which is closed on phones
+      return;
+    }
+    openChat(null);
+  };
+
+  const selectChat = (id: string) => {
+    if (id !== activeId) openChat(id);
+    else closeSidebarOnPhone();
+  };
+
+  const deleteChat = async (id: string) => {
+    try {
+      await remove(id);
+      if (id === activeId) openChat(null);
+    } catch (err) {
+      setNotice(errorMessage(err, "Could not delete that chat."));
+    }
+  };
+
+  const onSaved = (id: string, summary?: ConversationSummary) => {
+    setActiveId(id);
+    if (summary) upsert(summary);
+    else void refresh();
   };
 
   return (
@@ -56,7 +104,17 @@ function Shell() {
           sidebarOpen ? "translate-x-0" : "-translate-x-full md:hidden",
         )}
       >
-        <Sidebarbox onNewChat={newChat} />
+        <Sidebarbox
+          conversations={conversations}
+          status={listStatus}
+          limits={limits}
+          activeId={activeId}
+          notice={notice}
+          onNewChat={newChat}
+          onSelect={selectChat}
+          onDelete={(id) => void deleteChat(id)}
+          onRetry={() => void refresh()}
+        />
       </aside>
 
       <main className="relative flex min-w-0 flex-1 flex-col">
@@ -89,7 +147,7 @@ function Shell() {
         </div>
 
         <div className="mt-3.5 flex min-h-0 flex-1 overflow-hidden border-t border-chat-border bg-chat-background md:rounded-tl-xl md:border-l">
-          <ChatBox key={chatKey} />
+          <ChatBox key={chatKey} conversationId={activeId} limits={limits} onSaved={onSaved} onNewChat={newChat} />
         </div>
       </main>
     </div>

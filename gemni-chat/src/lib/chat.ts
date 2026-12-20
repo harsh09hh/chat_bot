@@ -32,12 +32,34 @@ export interface ModelInfo {
   reasoning?: boolean;
   preview?: boolean;
   favorite?: boolean;
+  /** The model can ground answers with live web search. */
+  webSearch?: boolean;
   available: boolean;
 }
 
 export interface Catalog {
   providers: ProviderInfo[];
   models: ModelInfo[];
+}
+
+export interface SourceLink {
+  url: string;
+  title?: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  /** Messages the user has sent in this chat; counts against the per-chat limit. */
+  userMessageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Limits {
+  maxChats: number;
+  maxMessagesPerChat: number;
+  maxMessageChars: number;
 }
 
 export interface ReplyMeta {
@@ -49,9 +71,26 @@ export interface ReplyMeta {
   usage: { inputTokens?: number; outputTokens?: number; reasoningTokens?: number };
   ttftMs?: number;
   totalMs: number;
+  /** Set on the live `done` event: the saved chat this reply belongs to. */
+  conversation?: ConversationSummary;
+  /** Past exchanges the server recalled from semantic memory before answering. */
+  memoryHits?: number;
+}
+
+export interface StoredMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  meta?: ReplyMeta;
+  sources?: SourceLink[];
+  webSearch?: boolean;
+  memoryHits?: number;
 }
 
 export interface StartInfo {
+  /** The chat this turn belongs to; for a new chat, the id the server just created. */
+  conversationId?: string;
+  webSearch?: boolean;
   provider: string;
   providerName: string;
   model: string;
@@ -61,24 +100,41 @@ export interface StartInfo {
 export class ChatError extends Error {
   readonly status?: number;
   readonly retryable: boolean;
+  /** Machine-readable reason, e.g. "chat_limit" or "message_limit". */
+  readonly code?: string;
 
-  constructor(message: string, status?: number, retryable = false) {
+  constructor(message: string, status?: number, retryable = false, code?: string) {
     super(message);
     this.name = "ChatError";
     this.status = status;
     this.retryable = retryable;
+    this.code = code;
   }
 }
 
 type ServerEvent =
   | ({ type: "start" } & StartInfo)
+  | { type: "memory"; hits: number }
   | { type: "text"; text: string }
+  | { type: "sources"; sources: SourceLink[] }
   | ({ type: "done" } & ReplyMeta)
-  | { type: "error"; message: string; status?: number; retryable?: boolean };
+  | { type: "error"; message: string; status?: number; retryable?: boolean; code?: string };
 
 export interface StreamHandlers {
   onStart?: (info: StartInfo) => void;
+  onMemory?: (hits: number) => void;
   onText: (text: string) => void;
+  onSources?: (sources: SourceLink[]) => void;
+}
+
+export interface ChatRequest {
+  /** Omit to start a new chat; the server creates it when the first reply succeeds. */
+  conversationId?: string;
+  message: string;
+  modelId: string;
+  webSearch?: boolean;
+  /** Replace the last exchange in the chat instead of adding a new one. */
+  regenerate?: boolean;
 }
 
 export async function fetchModels(signal?: AbortSignal): Promise<Catalog> {
@@ -94,13 +150,12 @@ export async function fetchModels(signal?: AbortSignal): Promise<Catalog> {
 }
 
 /** Error responses to a streaming request arrive as a stream too; read out the JSON `error`. */
-async function readStreamError(body: unknown): Promise<string | undefined> {
-  if (!(body instanceof ReadableStream)) return undefined;
+async function readStreamError(body: unknown): Promise<{ error?: string; code?: string }> {
+  if (!(body instanceof ReadableStream)) return {};
   try {
-    const text = await new Response(body).text();
-    return (JSON.parse(text) as { error?: string }).error;
+    return JSON.parse(await new Response(body).text()) as { error?: string; code?: string };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -109,8 +164,7 @@ async function readStreamError(body: unknown): Promise<string | undefined> {
  * server sends its `done` event; throws ChatError on a server-reported error.
  */
 export async function streamChat(
-  messages: Message[],
-  modelId: string,
+  request: ChatRequest,
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<ReplyMeta> {
@@ -120,14 +174,14 @@ export async function streamChat(
   try {
     const res = await http.post<ReadableStream<Uint8Array>>(
       "/api/chat",
-      { messages, modelId },
+      request,
       { adapter: "fetch", responseType: "stream", signal },
     );
     body = res.data;
   } catch (err) {
     if (axios.isAxiosError(err) && err.response) {
-      const message = await readStreamError(err.response.data);
-      throw new ChatError(message ?? `Request failed (${err.response.status})`, err.response.status);
+      const { error, code } = await readStreamError(err.response.data);
+      throw new ChatError(error ?? `Request failed (${err.response.status})`, err.response.status, false, code);
     }
     throw err;
   }
@@ -148,14 +202,20 @@ export async function streamChat(
         case "start":
           handlers.onStart?.(evt);
           break;
+        case "memory":
+          handlers.onMemory?.(evt.hits);
+          break;
         case "text":
           handlers.onText(evt.text);
+          break;
+        case "sources":
+          handlers.onSources?.(evt.sources);
           break;
         case "done":
           meta = evt;
           break;
         case "error":
-          failure = new ChatError(evt.message, evt.status, evt.retryable ?? false);
+          failure = new ChatError(evt.message, evt.status, evt.retryable ?? false, evt.code);
           break;
       }
     },
