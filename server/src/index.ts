@@ -7,6 +7,7 @@ import { initMemory } from "./memory";
 import { authRouter } from "./routes/auth";
 import { createChatRouter } from "./routes/chat";
 import { conversationsRouter } from "./routes/conversations";
+import { projectsRouter } from "./routes/projects";
 import { buildRegistry } from "./providers/registry";
 
 const registry = buildRegistry(readEnvKey);
@@ -20,6 +21,7 @@ app.use(cookieParser());
 
 app.use("/api/auth", authRouter);
 app.use("/api/conversations", conversationsRouter);
+app.use("/api/projects", projectsRouter);
 app.use("/api/chat", createChatRouter(registry));
 
 app.get("/api/health", (_req, res) => {

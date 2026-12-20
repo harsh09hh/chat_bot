@@ -26,3 +26,19 @@ export async function getConversation(id: string, signal?: AbortSignal): Promise
 export async function deleteConversation(id: string): Promise<void> {
   await http.delete(`/api/conversations/${encodeURIComponent(id)}`);
 }
+
+export interface ConversationPatch {
+  title?: string;
+  pinned?: boolean;
+  /** A project id to file the chat under, or null to take it out of its project. */
+  projectId?: string | null;
+}
+
+/** Rename, pin/unpin or move a chat. Returns the updated chat. */
+export async function updateConversation(id: string, patch: ConversationPatch): Promise<ConversationSummary> {
+  const { data } = await http.patch<{ conversation: ConversationSummary }>(
+    `/api/conversations/${encodeURIComponent(id)}`,
+    patch,
+  );
+  return data.conversation;
+}

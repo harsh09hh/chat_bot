@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { Moon, PanelLeft, Sun } from "lucide-react";
 import Sidebarbox from "./components/Sidebarbox";
+import SidebarRail from "./components/SidebarRail";
 import ChatBox from "./components/ChatBox";
 import SettingsMenu from "./components/SettingsMenu";
 import AuthScreen from "./components/AuthScreen";
 import { useConversations } from "./hooks/useConversations";
+import { useProjects } from "./hooks/useProjects";
+import type { ConversationPatch } from "./lib/conversations";
+import type { Project } from "./lib/projects";
 import { errorMessage } from "./lib/http";
 import { useAuth } from "./lib/authContext";
 import type { ConversationSummary } from "./lib/chat";
@@ -16,7 +20,10 @@ const DESKTOP_QUERY = "(min-width: 768px)";
 function Shell() {
   const { resolved: theme, toggle: toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
-  const { conversations, limits, status: listStatus, refresh, upsert, remove } = useConversations();
+  const { conversations, limits, status: listStatus, refresh, upsert, remove, update, detachProject } = useConversations();
+  const projectsApi = useProjects();
+  // Bumped when the collapsed rail's search button should focus the sidebar search.
+  const [searchFocusKey, setSearchFocusKey] = useState(0);
   // The chat on screen: null is a fresh, unsaved one. ChatBox is remounted (via chatKey)
   // whenever the user switches chat; a chat that gets saved mid-stream just gets its id.
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -81,6 +88,45 @@ function Shell() {
     }
   };
 
+  const updateChat = async (id: string, patch: ConversationPatch) => {
+    try {
+      await update(id, patch);
+    } catch (err) {
+      setNotice(errorMessage(err, "Could not update that chat."));
+    }
+  };
+
+  const createProject = async (name: string): Promise<Project | null> => {
+    try {
+      return await projectsApi.create(name);
+    } catch (err) {
+      setNotice(errorMessage(err, "Could not create that project."));
+      return null;
+    }
+  };
+
+  const renameProject = async (id: string, name: string) => {
+    try {
+      await projectsApi.rename(id, name);
+    } catch (err) {
+      setNotice(errorMessage(err, "Could not rename that project."));
+    }
+  };
+
+  const deleteProject = async (id: string) => {
+    try {
+      await projectsApi.remove(id);
+      detachProject(id);
+    } catch (err) {
+      setNotice(errorMessage(err, "Could not delete that project."));
+    }
+  };
+
+  const openSearch = () => {
+    setSidebarOpen(true);
+    setSearchFocusKey((k) => k + 1);
+  };
+
   const onSaved = (id: string, summary?: ConversationSummary) => {
     setActiveId(id);
     if (summary) upsert(summary);
@@ -110,15 +156,31 @@ function Shell() {
           limits={limits}
           activeId={activeId}
           notice={notice}
+          projects={projectsApi.projects}
+          maxProjects={projectsApi.maxProjects}
+          searchFocusKey={searchFocusKey}
           onNewChat={newChat}
           onSelect={selectChat}
           onDelete={(id) => void deleteChat(id)}
+          onUpdateChat={(id, patch) => void updateChat(id, patch)}
+          onCreateProject={createProject}
+          onRenameProject={(id, name) => void renameProject(id, name)}
+          onDeleteProject={(id) => void deleteProject(id)}
+          onCollapse={() => setSidebarOpen(false)}
           onRetry={() => void refresh()}
         />
       </aside>
 
+      {/* Collapsed on desktop: a slim icon rail instead of nothing. */}
+      {!sidebarOpen && (
+        <aside className="hidden w-14 shrink-0 md:flex">
+          <SidebarRail onExpand={() => setSidebarOpen(true)} onNewChat={newChat} onSearch={openSearch} />
+        </aside>
+      )}
+
       <main className="relative flex min-w-0 flex-1 flex-col">
-        <div className="absolute top-2 left-2 z-20 flex items-center gap-0.5 rounded-md bg-gradient-noise-top/80 p-1 backdrop-blur-sm">
+        {/* Phones only: on desktop the sidebar header and the rail have their own toggles. */}
+        <div className="absolute top-2 left-2 z-20 flex items-center gap-0.5 rounded-md bg-gradient-noise-top/80 p-1 backdrop-blur-sm md:hidden">
           <button
             type="button"
             aria-label="Toggle sidebar"

@@ -52,6 +52,9 @@ export interface ConversationSummary {
   title: string;
   /** Messages the user has sent in this chat; counts against the per-chat limit. */
   userMessageCount: number;
+  /** The project this chat is filed under, or null. */
+  projectId: string | null;
+  pinned: boolean;
   createdAt: string;
   updatedAt: string;
 }

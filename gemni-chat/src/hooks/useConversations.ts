@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ConversationSummary, Limits } from "../lib/chat";
-import { deleteConversation, listConversations } from "../lib/conversations";
+import { deleteConversation, listConversations, updateConversation, type ConversationPatch } from "../lib/conversations";
 
 /** Matches the server's defaults until the first response says otherwise. */
 const FALLBACK_LIMITS: Limits = { maxChats: 4, maxMessagesPerChat: 20, maxMessageChars: 8000 };
@@ -39,5 +39,16 @@ export function useConversations() {
     setConversations((prev) => prev.filter((c) => c.id !== id));
   }, []);
 
-  return { conversations, limits, status, refresh, upsert, remove };
+  /** Rename, pin/unpin or move a chat. Its place in the activity order is unchanged. */
+  const update = useCallback(async (id: string, patch: ConversationPatch) => {
+    const updated = await updateConversation(id, patch);
+    setConversations((prev) => prev.map((c) => (c.id === id ? updated : c)));
+  }, []);
+
+  /** A project was deleted on the server: its chats are now ungrouped. */
+  const detachProject = useCallback((projectId: string) => {
+    setConversations((prev) => prev.map((c) => (c.projectId === projectId ? { ...c, projectId: null } : c)));
+  }, []);
+
+  return { conversations, limits, status, refresh, upsert, remove, update, detachProject };
 }
