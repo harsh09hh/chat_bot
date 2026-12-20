@@ -45,7 +45,7 @@ const SidebarRail = ({ onExpand, onNewChat, onSearch }: Props) => {
         onClick={onExpand}
         className="group mb-2 flex size-10 items-center justify-center rounded-xl text-wordmark transition-colors hover:bg-sidebar-accent"
       >
-        <span className="text-sm font-bold tracking-tight select-none group-hover:hidden">T3</span>
+        <img src="/kyro-logo.png" alt="" className="size-7 rounded-lg select-none group-hover:hidden" draggable={false} />
         <PanelLeftOpen className="hidden size-5 text-foreground group-hover:block" aria-hidden="true" />
       </button>
 

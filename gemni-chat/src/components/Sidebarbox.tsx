@@ -188,7 +188,10 @@ const Sidebarbox = ({
         >
           <PanelLeftClose className="size-4" aria-hidden="true" />
         </button>
-        <span className="text-lg font-bold tracking-tight text-wordmark select-none">T3.chat</span>
+        <span className="flex items-center gap-2 select-none">
+          <img src="/kyro-logo.png" alt="" className="size-6 rounded-md" draggable={false} />
+          <span className="text-lg font-bold tracking-tight text-wordmark">Kyro</span>
+        </span>
       </div>
 
       <button

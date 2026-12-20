@@ -39,7 +39,10 @@ export default function AuthScreen() {
     <div className="flex min-h-dvh w-full items-center justify-center bg-gradient-to-b from-gradient-noise-top to-background p-4 text-foreground">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <span className="text-2xl font-bold tracking-tight text-wordmark select-none">T3.chat</span>
+          <span className="inline-flex flex-col items-center gap-2 select-none">
+            <img src="/kyro-logo.png" alt="" className="size-14 rounded-xl" draggable={false} />
+            <span className="text-2xl font-bold tracking-tight text-wordmark">Kyro</span>
+          </span>
           <h1 className="mt-3 text-lg font-semibold">{isRegister ? "Create your account" : "Welcome back"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isRegister ? "Sign up to start chatting." : "Sign in to continue."}
